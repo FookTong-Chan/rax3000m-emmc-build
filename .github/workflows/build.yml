@@ -1,4 +1,4 @@
-name: Build RAX3000M eMMC (24.10-6.6 闭源驱动 + 科技主题)
+name: Build RAX3000M eMMC (ImmortalWrt 25.12 闭源驱动 + 科技主题)
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 
 env:
   REPO_URL: https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git
-  REPO_BRANCH: rework-24.10
+  REPO_BRANCH: '25.12'
   CONFIG_FILE: configs/rax3000m-emmc.config
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
@@ -38,7 +38,7 @@ jobs:
             texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
           df -h
 
-      - name: Clone ImmortalWrt 24.10 (6.6 闭源驱动源码)
+      - name: Clone ImmortalWrt 25.12 (6.12 闭源驱动源码)
         run: |
           git clone --depth=1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
           echo "OPENWRT_DIR=$GITHUB_WORKSPACE/openwrt" >> "$GITHUB_ENV"
@@ -124,7 +124,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RAX3000M-eMMC-24.10-6.6-${{ github.run_number }}
+          name: RAX3000M-eMMC-25.12-6.12-${{ github.run_number }}
           path: ${{ github.workspace }}/release_files/*
           retention-days: 14
 
@@ -132,11 +132,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: RAX3000M 算力版 eMMC (ImmortalWrt 24.10 / Linux 6.6 闭源驱动) #${{ github.run_number }}
+          name: RAX3000M 算力版 eMMC (ImmortalWrt 25.12 / Linux 6.12 闭源驱动) #${{ github.run_number }}
           body: |
             ### 固件说明
             - **适用机型**：CMCC RAX3000M 算力版（eMMC 64GB + 1GB RAM，官方 FIT `.itb` U-Boot）
-            - **底包源码**：`chasey-dev/immortalwrt-mt798x-rebase` (`rework-24.10`，ImmortalWrt 24.10 / Linux 6.6 + MTK 闭源无线驱动 + 原生 eMMC FIT `.itb` 支持)
+            - **底包源码**：`chasey-dev/immortalwrt-mt798x-rebase` (`25.12`，ImmortalWrt 25.12 / Linux 6.12 + MTK 闭源无线驱动 + 20261117 MT7981 无线固件 + 原生 eMMC FIT `.itb` 支持)
             - **默认后台**：`http://192.168.2.1`（默认关闭 IPv6，首次登录请立即设置管理密码）
             - **科技感主题**：`Aurora`（默认，极光科技风） / `KuCat`（酷猫毛玻璃） / `Design`（极简暗黑）
             - **预装核心插件**：OpenClash（预置官方 Meta 内核 + 完整 nftables/TUN 依赖）、Lucky、轻 NAS 共享（Ksmbd + NTFS/exFAT/ext4 自动挂载）、ttyd 终端、磁盘管理、UPnP、WOL（纯净精简，不含 Docker）
