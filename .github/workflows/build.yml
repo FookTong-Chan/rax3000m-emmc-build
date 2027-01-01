@@ -7,8 +7,8 @@ permissions:
   contents: write
 
 env:
-  REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-6.6.git
-  REPO_BRANCH: openwrt-24.10-6.6
+  REPO_URL: https://github.com/chasey-dev/immortalwrt-mt798x-rebase.git
+  REPO_BRANCH: rework-24.10
   CONFIG_FILE: configs/rax3000m-emmc.config
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
@@ -68,32 +68,30 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
 
-      - name: Configure target (自动匹配 cmcc_rax3000m eMMC/FIT 目标)
+      - name: Configure target (基于上游 mt7981-ax3000.config + 单编 cmcc_rax3000m FIT/eMMC)
         working-directory: ${{ env.OPENWRT_DIR }}
         run: |
-          cp "$GITHUB_WORKSPACE/$CONFIG_FILE" .config
+          # 1. 以上游 mt7981-ax3000.config 为基底（保留全部 MTK 闭源驱动与内核宏，避免 mtk_eth_soc 编译报错）
+          #    同时去掉多机型列表，仅单编 cmcc_rax3000m（内置 emmc + nand 双 DTB overlay，输出官方 FIT sysupgrade.itb）
+          grep -vE '^CONFIG_TARGET_MULTI_PROFILE=|^CONFIG_TARGET_PER_DEVICE_ROOTFS=|^CONFIG_TARGET_DEVICE_|^# CONFIG_TARGET_DEVICE_' \
+            defconfig/mt7981-ax3000.config > .config
 
-          # 自动识别 filogic.mk 中 cmcc_rax3000m 的准确设备名（兼容 eMMC 独立项或统一 FIT 项）
-          FILOGIC_MK="target/linux/mediatek/image/filogic.mk"
-          if grep -qE '^define Device/cmcc_rax3000m-emmc$' "$FILOGIC_MK"; then
-            DEVICE_NAME="cmcc_rax3000m-emmc"
-          elif grep -qE '^define Device/cmcc_rax3000m_emmc$' "$FILOGIC_MK"; then
-            DEVICE_NAME="cmcc_rax3000m_emmc"
-          elif grep -qE '^define Device/cmcc_rax3000m$' "$FILOGIC_MK"; then
-            DEVICE_NAME="cmcc_rax3000m"
-          else
-            echo "::error::未在 $FILOGIC_MK 中找到 cmcc_rax3000m 设备定义！"
-            grep -n "rax3000m" "$FILOGIC_MK" || true
-            exit 1
-          fi
+          # 2. 启用 cmcc_rax3000m 目标并叠加自定义插件与主题配置
+          cat >> .config << 'EOF'
+          CONFIG_TARGET_mediatek=y
+          CONFIG_TARGET_mediatek_filogic=y
+          CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m=y
+          EOF
+          cat "$GITHUB_WORKSPACE/$CONFIG_FILE" >> .config
 
-          echo "Matched device target: $DEVICE_NAME"
-          echo "CONFIG_TARGET_mediatek_filogic_DEVICE_${DEVICE_NAME}=y" >> .config
+          # 3. 禁用精简版 dnsmasq，确保 dnsmasq-full 生效
+          sed -i '/^CONFIG_PACKAGE_dnsmasq=y/d' .config
+          echo '# CONFIG_PACKAGE_dnsmasq is not set' >> .config
 
           make defconfig
 
           echo "=== 校验关键配置项 ==="
-          grep -E "DEVICE_cmcc_rax3000m|openclash|lucky|ksmbd|theme-aurora|theme-kucat|theme-design|kmod-tun|dnsmasq-full" .config || true
+          grep -E "DEVICE_cmcc_rax3000m|kmod-mt_wifi|mediatek_hnat|openclash|lucky|ksmbd|theme-aurora|theme-kucat|theme-design|kmod-tun|dnsmasq-full" .config || true
 
       - name: Download source packages
         working-directory: ${{ env.OPENWRT_DIR }}
@@ -138,7 +136,7 @@ jobs:
           body: |
             ### 固件说明
             - **适用机型**：CMCC RAX3000M 算力版（eMMC 64GB + 1GB RAM，官方 FIT `.itb` U-Boot）
-            - **底包源码**：`padavanonly/immortalwrt-mt798x-6.6` (`openwrt-24.10-6.6`，MTK 闭源无线驱动 + HNAT)
+            - **底包源码**：`chasey-dev/immortalwrt-mt798x-rebase` (`rework-24.10`，ImmortalWrt 24.10 / Linux 6.6 + MTK 闭源无线驱动 + 原生 eMMC FIT `.itb` 支持)
             - **默认后台**：`http://192.168.2.1`（默认关闭 IPv6，首次登录请立即设置管理密码）
             - **科技感主题**：`Aurora`（默认，极光科技风） / `KuCat`（酷猫毛玻璃） / `Design`（极简暗黑）
             - **预装核心插件**：OpenClash（预置官方 Meta 内核 + 完整 nftables/TUN 依赖）、Lucky、轻 NAS 共享（Ksmbd + NTFS/exFAT/ext4 自动挂载）、ttyd 终端、磁盘管理、UPnP、WOL（纯净精简，不含 Docker）

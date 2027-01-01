@@ -4,7 +4,7 @@
 
 | 项目 | 定制规格 |
 | :--- | :--- |
-| **底包与驱动** | `padavanonly/immortalwrt-mt798x-6.6`（ImmortalWrt 24.10 / Linux 6.6 LTS + **MTK 闭源无线驱动**，专治断流） |
+| **底包与驱动** | `chasey-dev/immortalwrt-mt798x-rebase`（`rework-24.10` / ImmortalWrt 24.10 / Linux 6.6 + **MTK 闭源无线驱动** + 原生 eMMC FIT `.itb`） |
 | **科技感主题** | **`Aurora`（极光，默认）** + **`KuCat`（酷猫毛玻璃）** + **`Design`（极简暗黑）**，后台随时秒切 |
 | **科学上网** | **OpenClash**（预置官方 Mihomo Meta `arm64` 内核 + `dnsmasq-full` / `kmod-tun` / `nftables` 全套依赖） |
 | **内网穿透/反代** | **Lucky**（DDNS / 反向代理 / 端口转发 / 自动 SSL 证书） |
