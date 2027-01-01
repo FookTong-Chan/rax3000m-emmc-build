@@ -1,0 +1,150 @@
+name: Build RAX3000M eMMC (24.10-6.6 闭源驱动 + 科技主题)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-6.6.git
+  REPO_BRANCH: openwrt-24.10-6.6
+  CONFIG_FILE: configs/rax3000m-emmc.config
+  DIY_P1_SH: diy-part1.sh
+  DIY_P2_SH: diy-part2.sh
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space & install build dependencies
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk \
+            gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool \
+            lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev \
+            libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev \
+            libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano ninja-build \
+            p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
+            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig \
+            texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+          df -h
+
+      - name: Clone ImmortalWrt 24.10 (6.6 闭源驱动源码)
+        run: |
+          git clone --depth=1 -b "$REPO_BRANCH" "$REPO_URL" openwrt
+          echo "OPENWRT_DIR=$GITHUB_WORKSPACE/openwrt" >> "$GITHUB_ENV"
+
+      - name: Run diy-part1 (添加 OpenClash / Lucky / 科技主题)
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/$DIY_P1_SH"
+          "$GITHUB_WORKSPACE/$DIY_P1_SH"
+
+      - name: Update and install feeds
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          ./scripts/feeds update -a
+          # 移除 feeds 中可能冲突的旧版包，优先使用 diy-part1 拉取的最新版本
+          rm -rf feeds/luci/applications/luci-app-openclash
+          rm -rf feeds/luci/applications/luci-app-lucky
+          rm -rf feeds/packages/net/lucky
+          rm -rf feeds/luci/themes/luci-theme-aurora
+          rm -rf feeds/luci/themes/luci-theme-kucat
+          rm -rf feeds/luci/themes/luci-theme-design
+          ./scripts/feeds install -a
+
+      - name: Run diy-part2 (默认 192.168.2.1 / Aurora 主题 / 时区 / Meta 内核)
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
+          "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
+      - name: Configure target (自动匹配 cmcc_rax3000m eMMC/FIT 目标)
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          cp "$GITHUB_WORKSPACE/$CONFIG_FILE" .config
+
+          # 自动识别 filogic.mk 中 cmcc_rax3000m 的准确设备名（兼容 eMMC 独立项或统一 FIT 项）
+          FILOGIC_MK="target/linux/mediatek/image/filogic.mk"
+          if grep -qE '^define Device/cmcc_rax3000m-emmc$' "$FILOGIC_MK"; then
+            DEVICE_NAME="cmcc_rax3000m-emmc"
+          elif grep -qE '^define Device/cmcc_rax3000m_emmc$' "$FILOGIC_MK"; then
+            DEVICE_NAME="cmcc_rax3000m_emmc"
+          elif grep -qE '^define Device/cmcc_rax3000m$' "$FILOGIC_MK"; then
+            DEVICE_NAME="cmcc_rax3000m"
+          else
+            echo "::error::未在 $FILOGIC_MK 中找到 cmcc_rax3000m 设备定义！"
+            grep -n "rax3000m" "$FILOGIC_MK" || true
+            exit 1
+          fi
+
+          echo "Matched device target: $DEVICE_NAME"
+          echo "CONFIG_TARGET_mediatek_filogic_DEVICE_${DEVICE_NAME}=y" >> .config
+
+          make defconfig
+
+          echo "=== 校验关键配置项 ==="
+          grep -E "DEVICE_cmcc_rax3000m|openclash|lucky|ksmbd|theme-aurora|theme-kucat|theme-design|kmod-tun|dnsmasq-full" .config || true
+
+      - name: Download source packages
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Compile firmware
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          echo "开始编译 ($(nproc) 线程)..."
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Collect & verify FIT (.itb) firmware
+        working-directory: ${{ env.OPENWRT_DIR }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/release_files"
+          TARGET_DIR="bin/targets/mediatek/filogic"
+          ls -lh "$TARGET_DIR"
+
+          # 收集 rax3000m 相关固件（重点是 squashfs-sysupgrade.itb）
+          find "$TARGET_DIR" -maxdepth 1 -type f \( -name "*rax3000m*" -o -name "sha256sums" \) -exec cp -v {} "$GITHUB_WORKSPACE/release_files/" \;
+
+          if ! ls "$GITHUB_WORKSPACE/release_files/"*sysupgrade.itb >/dev/null 2>&1; then
+            echo "::warning::未检测到 sysupgrade.itb，请检查输出文件格式是否与当前 FIT U-Boot 匹配！"
+          fi
+          ls -lh "$GITHUB_WORKSPACE/release_files"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: RAX3000M-eMMC-24.10-6.6-${{ github.run_number }}
+          path: ${{ github.workspace }}/release_files/*
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: RAX3000M 算力版 eMMC (ImmortalWrt 24.10 / Linux 6.6 闭源驱动) #${{ github.run_number }}
+          body: |
+            ### 固件说明
+            - **适用机型**：CMCC RAX3000M 算力版（eMMC 64GB + 1GB RAM，官方 FIT `.itb` U-Boot）
+            - **底包源码**：`padavanonly/immortalwrt-mt798x-6.6` (`openwrt-24.10-6.6`，MTK 闭源无线驱动 + HNAT)
+            - **默认后台**：`http://192.168.2.1`（默认关闭 IPv6，首次登录请立即设置管理密码）
+            - **科技感主题**：`Aurora`（默认，极光科技风） / `KuCat`（酷猫毛玻璃） / `Design`（极简暗黑）
+            - **预装核心插件**：OpenClash（预置官方 Meta 内核 + 完整 nftables/TUN 依赖）、Lucky、轻 NAS 共享（Ksmbd + NTFS/exFAT/ext4 自动挂载）、ttyd 终端、磁盘管理、UPnP、WOL（纯净精简，不含 Docker）
+
+            ### 刷机提醒（重要）
+            1. 只需下载并刷入 **`*rax3000m*squashfs-sysupgrade.itb`**，**千万不要刷 U-Boot / GPT / preloader**。
+            2. 从 OpenWrt 跨系统刷 ImmortalWrt 时，在 LuCI 升级页面**取消勾选「保留配置」**。
+            3. 如开启 OpenClash TUN 模式后发现分流异常，请在防火墙 / Turbo ACC 里关闭 HNAT 硬件加速。
+          files: ${{ github.workspace }}/release_files/*
