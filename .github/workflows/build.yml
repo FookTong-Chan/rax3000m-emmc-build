@@ -59,7 +59,6 @@ jobs:
           rm -rf feeds/packages/net/lucky
           rm -rf feeds/luci/themes/luci-theme-aurora
           rm -rf feeds/luci/themes/luci-theme-kucat
-          rm -rf feeds/luci/themes/luci-theme-design
           ./scripts/feeds install -a
 
       - name: Run diy-part2 (默认 192.168.2.1 / Aurora 主题 / 时区 / Meta 内核)
@@ -91,7 +90,7 @@ jobs:
           make defconfig
 
           echo "=== 校验关键配置项 ==="
-          grep -E "DEVICE_cmcc_rax3000m|kmod-mt_wifi|mediatek_hnat|openclash|lucky|ksmbd|theme-aurora|theme-kucat|theme-design|kmod-tun|dnsmasq-full" .config || true
+          grep -E "DEVICE_cmcc_rax3000m|kmod-mt_wifi|mediatek_hnat|openclash|lucky|ksmbd|theme-aurora|theme-kucat|kmod-tun|dnsmasq-full" .config || true
 
       - name: Download source packages
         working-directory: ${{ env.OPENWRT_DIR }}
@@ -138,7 +137,7 @@ jobs:
             - **适用机型**：CMCC RAX3000M 算力版（eMMC 64GB + 1GB RAM，官方 FIT `.itb` U-Boot）
             - **底包源码**：`chasey-dev/immortalwrt-mt798x-rebase` (`25.12`，ImmortalWrt 25.12 / Linux 6.12 + MTK 闭源无线驱动 + 20261117 MT7981 无线固件 + 原生 eMMC FIT `.itb` 支持)
             - **默认后台**：`http://192.168.2.1`（默认关闭 IPv6，首次登录请立即设置管理密码）
-            - **科技感主题**：`Aurora`（默认，极光科技风） / `KuCat`（酷猫毛玻璃） / `Design`（极简暗黑）
+            - **科技感主题**：`Aurora`（默认，极光科技风） / `KuCat`（酷猫毛玻璃）
             - **预装核心插件**：OpenClash（预置官方 Meta 内核 + 完整 nftables/TUN 依赖）、Lucky、轻 NAS 共享（Ksmbd + NTFS/exFAT/ext4 自动挂载）、ttyd 终端、磁盘管理、UPnP、WOL（纯净精简，不含 Docker）
 
             ### 刷机提醒（重要）

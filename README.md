@@ -5,7 +5,7 @@
 | 项目 | 定制规格 |
 | :--- | :--- |
 | **底包与驱动** | `chasey-dev/immortalwrt-mt798x-rebase`（`25.12` / ImmortalWrt 25.12 / Linux 6.12 + **MTK 闭源无线驱动 + 20261117 MT7981 固件** + 原生 eMMC FIT `.itb`） |
-| **科技感主题** | **`Aurora`（极光，默认）** + **`KuCat`（酷猫毛玻璃）** + **`Design`（极简暗黑）**，后台随时秒切 |
+| **科技感主题** | **`Aurora`（极光，默认）** + **`KuCat`（酷猫毛玻璃）**，后台随时秒切 |
 | **科学上网** | **OpenClash**（预置官方 Mihomo Meta `arm64` 内核 + `dnsmasq-full` / `kmod-tun` / `nftables` 全套依赖） |
 | **内网穿透/反代** | **Lucky**（DDNS / 反向代理 / 端口转发 / 自动 SSL 证书） |
 | **轻 NAS 共享** | **Ksmbd**（内核级 SMB 共享，支持 `ext4/f2fs/exfat/ntfs3` + 自动挂载，充分利用多余 47GB eMMC 和 USB 口） |
